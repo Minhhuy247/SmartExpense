@@ -1,0 +1,353 @@
+{
+  "name": "WF02 · Ngân sách và nhắc nhở",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 5
+            }
+          ]
+        }
+      },
+      "id": "7d72de4d-a31d-484f-ab3f-13a85347ca35",
+      "name": "01 Lịch chạy",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        260,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const baseUrl='http://127.0.0.1:3001'; return [{json:{baseUrl,startedAt:new Date().toISOString()}}];"
+      },
+      "id": "d8bbdd5d-69a6-4c8f-90e7-b6c751a0fc74",
+      "name": "02 Cấu hình",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        515,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $(\"02 Cấu hình\").first().json.baseUrl + \"/api/automation/check\" }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "id": "71e3a874-aaaf-4171-86c4-78b1946178f0",
+      "name": "03 Kiểm tra kết nối",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        770,
+        300
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const r=$input.first().json; if(r.ok!==true || !Number.isInteger(r.count) || r.count<0) throw new Error('Kết quả tác vụ không hợp lệ'); return [{json:r}];"
+      },
+      "id": "d22e7ecb-a4b0-4441-b83f-f31e73b08404",
+      "name": "04 Xác nhận kết nối",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1025,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $(\"02 Cấu hình\").first().json.baseUrl + \"/api/automation/near\" }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "id": "b6cc1c22-b241-42fa-9163-e54a812cd82a",
+      "name": "05 Cảnh báo gần hạn mức",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1280,
+        300
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const r=$input.first().json; if(r.ok!==true || !Number.isInteger(r.count) || r.count<0) throw new Error('Kết quả tác vụ không hợp lệ'); return [{json:r}];"
+      },
+      "id": "ef4b5a9c-0b47-42bb-948c-1beea99178d2",
+      "name": "06 Kiểm tra near",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1535,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $(\"02 Cấu hình\").first().json.baseUrl + \"/api/automation/over\" }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "id": "ed50d3da-e6cb-46cc-90cd-5a5effd6f00b",
+      "name": "07 Cảnh báo vượt hạn mức",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        260,
+        510
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const r=$input.first().json; if(r.ok!==true || !Number.isInteger(r.count) || r.count<0) throw new Error('Kết quả tác vụ không hợp lệ'); return [{json:r}];"
+      },
+      "id": "693edba3-971e-4427-a5bd-ad8be5f5dfb6",
+      "name": "08 Kiểm tra over",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        515,
+        510
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $(\"02 Cấu hình\").first().json.baseUrl + \"/api/automation/reminders\" }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "id": "2532c1b1-4393-40aa-b99f-ff57b8f162e1",
+      "name": "09 Gửi nhắc nhở đến hạn",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        770,
+        510
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const r=$input.first().json; if(r.ok!==true || !Number.isInteger(r.count) || r.count<0) throw new Error('Kết quả tác vụ không hợp lệ'); return [{json:r}];"
+      },
+      "id": "c246c20d-ad11-452e-9e11-e02c9e836268",
+      "name": "10 Kiểm tra reminders",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1025,
+        510
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $(\"02 Cấu hình\").first().json.baseUrl + \"/api/automation/audit\" }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "id": "858f4c8b-9310-4bdf-a5e3-5fbb355e099e",
+      "name": "11 Nhật ký xử lý trong ngày",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1280,
+        510
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const jobs=[\"05 Cảnh báo gần hạn mức\", \"07 Cảnh báo vượt hạn mức\", \"09 Gửi nhắc nhở đến hạn\"]; const tasks=jobs.map(name=>({task:name,...$(name).first().json})); const audit=$input.first().json; if(audit.ok!==true)throw new Error('Không đọc được nhật ký'); return [{json:{workflow:\"WF02_Ngan_sach\",tasks,logsToday:audit.count,finishedAt:new Date().toISOString()}}];"
+      },
+      "id": "fc84480c-f86a-40ca-9734-8f119f2edfa7",
+      "name": "12 Tổng hợp kết quả",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1535,
+        510
+      ]
+    }
+  ],
+  "connections": {
+    "01 Lịch chạy": {
+      "main": [
+        [
+          {
+            "node": "02 Cấu hình",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "02 Cấu hình": {
+      "main": [
+        [
+          {
+            "node": "03 Kiểm tra kết nối",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "03 Kiểm tra kết nối": {
+      "main": [
+        [
+          {
+            "node": "04 Xác nhận kết nối",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "04 Xác nhận kết nối": {
+      "main": [
+        [
+          {
+            "node": "05 Cảnh báo gần hạn mức",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "05 Cảnh báo gần hạn mức": {
+      "main": [
+        [
+          {
+            "node": "06 Kiểm tra near",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "06 Kiểm tra near": {
+      "main": [
+        [
+          {
+            "node": "07 Cảnh báo vượt hạn mức",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "07 Cảnh báo vượt hạn mức": {
+      "main": [
+        [
+          {
+            "node": "08 Kiểm tra over",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "08 Kiểm tra over": {
+      "main": [
+        [
+          {
+            "node": "09 Gửi nhắc nhở đến hạn",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "09 Gửi nhắc nhở đến hạn": {
+      "main": [
+        [
+          {
+            "node": "10 Kiểm tra reminders",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "10 Kiểm tra reminders": {
+      "main": [
+        [
+          {
+            "node": "11 Nhật ký xử lý trong ngày",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "11 Nhật ký xử lý trong ngày": {
+      "main": [
+        [
+          {
+            "node": "12 Tổng hợp kết quả",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Ho_Chi_Minh",
+    "saveManualExecutions": true,
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all"
+  },
+  "versionId": "16e34d6a-cfa9-4420-8a0a-852c12244259",
+  "tags": []
+}

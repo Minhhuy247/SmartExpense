@@ -1,0 +1,354 @@
+{
+  "name": "WF03 · Báo cáo tháng",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 7
+            }
+          ]
+        }
+      },
+      "id": "6eec4eac-6b61-4f89-a897-fd5112736b14",
+      "name": "01 Lịch chạy",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        260,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const baseUrl='http://127.0.0.1:3001'; return [{json:{baseUrl,startedAt:new Date().toISOString()}}];"
+      },
+      "id": "27afe5e2-6106-49ac-bc52-43ffc2e0a41d",
+      "name": "02 Cấu hình",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        515,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $(\"02 Cấu hình\").first().json.baseUrl + \"/api/automation/check\" }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "id": "6c08269a-491a-46a8-a404-a4d3fcf076a3",
+      "name": "03 Kiểm tra kết nối",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        770,
+        300
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const r=$input.first().json; if(r.ok!==true || !Number.isInteger(r.count) || r.count<0) throw new Error('Kết quả tác vụ không hợp lệ'); return [{json:r}];"
+      },
+      "id": "72cdc155-1bd0-49ff-98e4-53c68c31ddcd",
+      "name": "04 Xác nhận kết nối",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1025,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $(\"02 Cấu hình\").first().json.baseUrl + \"/api/automation/reports\" }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "id": "1fae1c63-b3b5-41b3-ba29-1164376672ac",
+      "name": "05 Tạo báo cáo tháng trước",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1280,
+        300
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const r=$input.first().json; if(r.ok!==true || !Number.isInteger(r.count) || r.count<0) throw new Error('Kết quả tác vụ không hợp lệ'); return [{json:r}];"
+      },
+      "id": "c42d0f04-d72b-4a4b-8ea1-fb5a841b2ba7",
+      "name": "06 Kiểm tra reports",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1535,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $(\"02 Cấu hình\").first().json.baseUrl + \"/api/automation/report-ai\" }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "id": "5e636cd7-fae1-4e73-86f6-ee7a9fd2406d",
+      "name": "07 Nhận xét AI có đồng ý",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        260,
+        510
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const r=$input.first().json; if(r.ok!==true || !Number.isInteger(r.count) || r.count<0) throw new Error('Kết quả tác vụ không hợp lệ'); return [{json:r}];"
+      },
+      "id": "4ec9b53b-d06f-4d80-842b-6ff81cd9f294",
+      "name": "08 Kiểm tra report-ai",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        515,
+        510
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $(\"02 Cấu hình\").first().json.baseUrl + \"/api/automation/report-status\" }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "id": "4dad4c24-12d2-4561-96ff-716387582b6a",
+      "name": "09 Kiểm tra báo cáo đang chờ",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        770,
+        510
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const r=$input.first().json; if(r.ok!==true || !Number.isInteger(r.count) || r.count<0) throw new Error('Kết quả tác vụ không hợp lệ'); return [{json:r}];"
+      },
+      "id": "c6077705-8dd4-4f35-8a68-afd6f5d4d767",
+      "name": "10 Kiểm tra report-status",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1025,
+        510
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $(\"02 Cấu hình\").first().json.baseUrl + \"/api/automation/audit\" }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "id": "e8b96013-0b43-4e53-923c-e40d7e98f387",
+      "name": "11 Nhật ký xử lý trong ngày",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1280,
+        510
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const jobs=[\"05 Tạo báo cáo tháng trước\", \"07 Nhận xét AI có đồng ý\", \"09 Kiểm tra báo cáo đang chờ\"]; const tasks=jobs.map(name=>({task:name,...$(name).first().json})); const audit=$input.first().json; if(audit.ok!==true)throw new Error('Không đọc được nhật ký'); return [{json:{workflow:\"WF03_Bao_cao\",tasks,logsToday:audit.count,finishedAt:new Date().toISOString()}}];"
+      },
+      "id": "feb44f83-f9af-466e-8793-15bbfaa8edfc",
+      "name": "12 Tổng hợp kết quả",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1535,
+        510
+      ]
+    }
+  ],
+  "connections": {
+    "01 Lịch chạy": {
+      "main": [
+        [
+          {
+            "node": "02 Cấu hình",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "02 Cấu hình": {
+      "main": [
+        [
+          {
+            "node": "03 Kiểm tra kết nối",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "03 Kiểm tra kết nối": {
+      "main": [
+        [
+          {
+            "node": "04 Xác nhận kết nối",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "04 Xác nhận kết nối": {
+      "main": [
+        [
+          {
+            "node": "05 Tạo báo cáo tháng trước",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "05 Tạo báo cáo tháng trước": {
+      "main": [
+        [
+          {
+            "node": "06 Kiểm tra reports",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "06 Kiểm tra reports": {
+      "main": [
+        [
+          {
+            "node": "07 Nhận xét AI có đồng ý",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "07 Nhận xét AI có đồng ý": {
+      "main": [
+        [
+          {
+            "node": "08 Kiểm tra report-ai",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "08 Kiểm tra report-ai": {
+      "main": [
+        [
+          {
+            "node": "09 Kiểm tra báo cáo đang chờ",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "09 Kiểm tra báo cáo đang chờ": {
+      "main": [
+        [
+          {
+            "node": "10 Kiểm tra report-status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "10 Kiểm tra report-status": {
+      "main": [
+        [
+          {
+            "node": "11 Nhật ký xử lý trong ngày",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "11 Nhật ký xử lý trong ngày": {
+      "main": [
+        [
+          {
+            "node": "12 Tổng hợp kết quả",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Ho_Chi_Minh",
+    "saveManualExecutions": true,
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all"
+  },
+  "versionId": "e93f998b-8939-47cb-b364-f94f0aeefc83",
+  "tags": []
+}
