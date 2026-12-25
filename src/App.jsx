@@ -1,163 +1,350 @@
-import React, { useEffect, useState } from 'react'
+import { useState, useEffect, useCallback } from "react";
 import {
-  Bell, RefreshCcw, CalendarDays, ChartNoAxesCombined, ChevronLeft, ChevronRight, CircleHelp, CreditCard,
-  House, LayoutDashboard, LogOut, Menu, Plus, Repeat2, Settings2, ShieldCheck,
-  WalletCards, X, CheckCircle2, AlertCircle, Info, Sparkles
-} from 'lucide-react'
-import Auth from './components/Auth'
-import { BudgetForm, RecurringForm, ReminderForm, TransactionForm } from './components/Forms'
-import { Automation, Budgets, CalendarPage, Dashboard, Notifications, Settings, Transactions } from './components/Pages'
-import { Modal } from './components/Ui'
-import { emptyData, monthKey, monthLabel, shiftMonth, uid } from './lib/data'
-import { supabase } from './lib/supabase'
-import * as api from './lib/api'
-
-const NAV = [
-  { id: 'dashboard', label: 'Tổng quan', icon: LayoutDashboard },
-  { id: 'transactions', label: 'Giao dịch', icon: WalletCards },
-  { id: 'budgets', label: 'Ngân sách', icon: CreditCard },
-  { id: 'calendar', label: 'Lịch thu chi', icon: CalendarDays },
-  { id: 'notifications', label: 'Thông báo', icon: Bell },
-  { id: 'automation', label: 'Tự động hóa', icon: Repeat2 }
-]
-
-const TITLES = {
-  dashboard: 'Tổng quan', transactions: 'Giao dịch', budgets: 'Ngân sách',
-  calendar: 'Lịch thu chi', notifications: 'Thông báo', automation: 'Tự động hóa', settings: 'Tài khoản'
-}
-
-function App() {
-  const [data, setData] = useState(() => emptyData())
-  const [session, setSession] = useState(null)
-  const [authLoading, setAuthLoading] = useState(true)
-  const [loading, setLoading] = useState(false)
-  const [route, setRoute] = useState('dashboard')
-  const [month, setMonth] = useState(monthKey())
-  const [selectedDay, setSelectedDay] = useState('')
-  const [dialog, setDialog] = useState(null)
-  const [confirm, setConfirm] = useState(null)
-  const [toast, setToast] = useState(null)
-  const [mobileOpen, setMobileOpen] = useState(false)
-  const unread = data.notifications.filter(item => !item.read).length
-
+  Wallet,
+  LayoutDashboard,
+  ArrowLeftRight,
+  Target,
+  CalendarDays,
+  Repeat2,
+  Bell,
+  ChartNoAxesCombined,
+  Tags,
+  Settings as SettingsIcon,
+  LogOut,
+  Menu,
+  X,
+  Plus,
+  CheckCircle2,
+  AlertCircle,
+  RefreshCw,
+} from "lucide-react";
+import { init, api, saveRow, removeRow } from "./api";
+import { Auth } from "./components/Auth";
+import { Button, Modal, Loading, ErrorBox } from "./components/UI";
+import { RowForm } from "./components/Forms";
+import Dashboard from "./pages/Dashboard";
+import Transactions from "./pages/Transactions";
+import { Budgets, Calendar, Recurring } from "./pages/Manage";
+import { Notifications, Reports, Categories, Settings } from "./pages/Other";
+const nav = [
+  ["dashboard", "Tổng quan", LayoutDashboard],
+  ["transactions", "Giao dịch", ArrowLeftRight],
+  ["budgets", "Ngân sách", Target],
+  ["calendar", "Lịch tài chính", CalendarDays],
+  ["recurring", "Định kỳ", Repeat2],
+  ["reports", "Báo cáo", ChartNoAxesCombined],
+  ["notifications", "Thông báo", Bell],
+  ["categories", "Danh mục", Tags],
+  ["settings", "Cài đặt", SettingsIcon],
+];
+const titles = {
+  transactions: "giao dịch",
+  budgets: "ngân sách",
+  recurring_rules: "lịch định kỳ",
+  reminders: "nhắc nhở",
+  categories: "danh mục",
+};
+function Workspace({ session, supabase, aiAvailable }) {
+  const [page, setPage] = useState(() =>
+      nav.some((n) => n[0] === location.hash.slice(1))
+        ? location.hash.slice(1)
+        : "dashboard",
+    ),
+    [data, setData] = useState(null),
+    [revision, setRevision] = useState(0),
+    [error, setError] = useState(""),
+    [dialog, setDialog] = useState(null),
+    [deletion, setDeletion] = useState(null),
+    [busy, setBusy] = useState(false),
+    [toast, setToast] = useState(null),
+    [mobile, setMobile] = useState(false),
+    [refreshing, setRefreshing] = useState(false);
+  const notify = useCallback(
+    (text, type = "success") => setToast({ text, type }),
+    [],
+  );
   useEffect(() => {
-    let mounted = true
-    supabase.auth.getSession().then(({ data: authData, error }) => {
-      if (mounted) {
-        if (error) setToast({ id: uid(), message: error.message, kind: 'error' })
-        setSession(authData?.session || null)
-        setAuthLoading(false)
-      }
-    }).catch(error => {
-      if (mounted) { setToast({ id: uid(), message: error.message, kind: 'error' }); setAuthLoading(false) }
-    })
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, currentSession) => {
-      setSession(currentSession)
-      if (!currentSession) { setData(emptyData()); setRoute('dashboard') }
-    })
-    return () => { mounted = false; listener.subscription.unsubscribe() }
-  }, [])
-
-  const userId = session?.user?.id
-  async function refresh() {
-    if (!userId) return
-    setLoading(true)
-    try { setData(await api.fetchAccountData(session.user)) }
-    catch (error) { notify(error.message || 'Không thể tải dữ liệu.', 'error') }
-    finally { setLoading(false) }
-  }
-  useEffect(() => {
-    if (!userId) return
-    let cancelled = false
-    setData(emptyData(session.user))
-    setLoading(true)
-    api.fetchAccountData(session.user).then(result => { if (!cancelled) setData(result) })
-      .catch(error => { if (!cancelled) notify(error.message || 'Không thể tải dữ liệu.', 'error') })
-      .finally(() => { if (!cancelled) setLoading(false) })
-    return () => { cancelled = true }
-  }, [userId, route])
-  useEffect(() => {
-    if (!toast) return
-    const timer = setTimeout(() => setToast(null), 4200)
-    return () => clearTimeout(timer)
-  }, [toast])
-
-  function notify(message, kind = 'success') { setToast({ id: uid(), message, kind }) }
-  function navigate(next) { setRoute(next); setMobileOpen(false); window.scrollTo({ top: 0, behavior: 'instant' }) }
-  async function execute(task, message, closeDialog = true) {
-    if (!userId || loading) return
-    setLoading(true)
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 4500);
+    return () => clearTimeout(t);
+  }, [toast]);
+  const reload = useCallback(async (silent = false) => {
+    if (!silent) setRefreshing(true);
     try {
-      await task()
-      const fresh = await api.fetchAccountData(session.user)
-      setData(fresh)
-      if (closeDialog) { setDialog(null); setConfirm(null) }
-      notify(message)
-    } catch (error) {
-      notify(error.message || 'Thao tác không thành công.', 'error')
-    } finally { setLoading(false) }
+      const d = await api("/data");
+      setData(d);
+      setError("");
+      setRevision((r) => r + 1);
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      if (!silent) setRefreshing(false);
+    }
+  }, []);
+  useEffect(() => {
+    reload();
+    const id = setInterval(() => {
+      if (document.visibilityState === "visible") reload(true);
+    }, 30000);
+    return () => clearInterval(id);
+  }, [reload]);
+  useEffect(() => {
+    const listener = () => {
+      const k = location.hash.slice(1);
+      if (nav.some((n) => n[0] === k)) setPage(k);
+    };
+    window.addEventListener("hashchange", listener);
+    return () => window.removeEventListener("hashchange", listener);
+  }, []);
+  function navigate(k) {
+    location.hash = k;
+    setPage(k);
+    setMobile(false);
+    window.scrollTo(0, 0);
   }
-  async function signout() {
-    const { error } = await supabase.auth.signOut()
-    if (error) notify(error.message, 'error')
-    else { setSession(null); setData(emptyData()); setDialog(null); setConfirm(null) }
+  const close = useCallback(() => setDialog(null), []);
+  const open = (table, row = null, date = null) =>
+    setDialog({ table, row, date });
+  const remove = (table, row) => setDeletion({ table, row });
+  async function save(row) {
+    await saveRow(dialog.table, row);
+    close();
+    notify("Đã lưu " + titles[dialog.table] + ".");
+    await reload();
   }
-  const saveTransaction = input => execute(() => api.saveTransaction(userId, input), input.id ? 'Đã cập nhật giao dịch.' : 'Đã thêm giao dịch.')
-  const saveBudget = input => execute(() => api.saveBudget(userId, input), input.id ? 'Đã cập nhật ngân sách.' : 'Đã tạo ngân sách.')
-  const saveRecurring = input => execute(() => api.saveRecurring(userId, input), input.id ? 'Đã cập nhật quy tắc.' : 'Đã tạo quy tắc.')
-  const saveReminder = input => execute(() => api.saveNotification(userId, input), input.id ? 'Đã cập nhật nhắc nhở.' : 'Đã tạo nhắc nhở.')
-  function requestDelete(kind, item) {
-    const names = { transaction: 'giao dịch', budget: 'ngân sách', recurring: 'quy tắc', notification: 'thông báo' }
-    setConfirm({ kind, item, title: `Xóa ${names[kind]}?`, text: 'Thao tác này sẽ xóa dữ liệu được chọn.' })
+  async function del() {
+    setBusy(true);
+    try {
+      await removeRow(deletion.table, deletion.row.id);
+      setDeletion(null);
+      notify("Đã xóa dữ liệu.");
+      await reload();
+    } catch (e) {
+      notify(e.message, "error");
+    } finally {
+      setBusy(false);
+    }
   }
-  function deleteConfirmed() {
-    if (!confirm) return
-    const tables = { transaction: 'transactions', budget: 'budgets', recurring: 'recurring_rules', notification: 'notifications' }
-    execute(() => api.removeRow(userId, tables[confirm.kind], confirm.item.id), 'Đã xóa thành công.')
-  }
-  function updatePreferences(next) {
-    const updated = { ...data.preferences, ...next }
-    execute(() => api.savePreferences(userId, updated), 'Đã cập nhật tùy chọn.', false)
-  }
-  function openDialog(kind, item = null) { setDialog({ kind, item }) }
-  if (authLoading) return <div className="app-loading">SmartExpense</div>
-  if (!session) return <><Auth toast={notify}/>{toast && <Toast item={toast} close={() => setToast(null)}/>}</>
-
-  const heading = TITLES[route] || 'SmartExpense'
-  const userName = data.profile.name || session.user.user_metadata?.full_name || session.user.email?.split('@')[0] || 'Khách hàng'
-
-  return <div className="app-shell">
-    {mobileOpen && <button className="sidebar-scrim" aria-label="Đóng menu" onClick={() => setMobileOpen(false)}/>}
-    <aside className={`sidebar ${mobileOpen ? 'sidebar-visible' : ''}`}>
-      <div className="sidebar-brand"><span className="brand-icon"><ChartNoAxesCombined size={23}/></span><span>smart<span>expense</span></span><button type="button" className="sidebar-close icon-button" onClick={() => setMobileOpen(false)} aria-label="Đóng menu"><X size={18}/></button></div>
-      <div className="sidebar-section-title">KHÔNG GIAN LÀM VIỆC</div>
-      <nav className="sidebar-nav" aria-label="Điều hướng chính">{NAV.map(({ id, label, icon: Icon }) => <button type="button" key={id} onClick={() => navigate(id)} className={`nav-item ${route === id ? 'active' : ''}`}><Icon size={20} strokeWidth={1.85}/><span>{label}</span>{id === 'notifications' && unread > 0 && <em className="nav-count">{unread > 99 ? '99+' : unread}</em>}</button>)}</nav>
-      <div className="sidebar-bottom"><div className="sidebar-tip"><Sparkles size={18}/><strong>Money, made simple.</strong><span>Chủ động hơn mỗi ngày, từ những khoản nhỏ nhất.</span></div><div className="sidebar-section-title">CÀI ĐẶT</div><button type="button" onClick={() => navigate('settings')} className={`nav-item ${route === 'settings' ? 'active' : ''}`}><Settings2 size={20}/><span>Tài khoản</span></button><div className="sidebar-profile"><span className="avatar">{userName.charAt(0).toUpperCase()}</span><span className="profile-copy"><strong>{userName}</strong><small>{data.profile.email || 'Tài khoản cá nhân'}</small></span><button className="icon-button sidebar-logout" type="button" onClick={signout} title="Đăng xuất" aria-label="Đăng xuất"><LogOut size={18}/></button></div></div>
-    </aside>
-    <div className="app-main"><header className="topbar"><div className="topbar-left"><button className="icon-button mobile-menu" aria-label="Mở menu" onClick={() => setMobileOpen(true)}><Menu size={21}/></button><div className="breadcrumb">SMARTEXPENSE <ChevronRight size={14}/> <strong>{heading}</strong></div></div><div className="topbar-right"><div className="month-switcher"><button className="icon-button" onClick={() => setMonth(m => shiftMonth(m, -1))} title="Tháng trước"><ChevronLeft size={18}/></button><label className="month-picker-label"><CalendarDays size={16}/><span>{monthLabel(month)}</span><input type="month" aria-label="Chọn tháng" value={month} onChange={e => e.target.value && setMonth(e.target.value)}/></label><button className="icon-button" onClick={() => setMonth(m => shiftMonth(m, 1))} title="Tháng sau"><ChevronRight size={18}/></button></div><button className="icon-button" title="Làm mới dữ liệu" aria-label="Làm mới dữ liệu" onClick={refresh}><RefreshCcw size={18}/></button><button className="header-notifications" aria-label="Mở thông báo" onClick={() => navigate('notifications')}><Bell size={20}/>{unread > 0 && <span/>}</button><button className="header-avatar" onClick={() => navigate('settings')} aria-label="Tài khoản">{userName.charAt(0).toUpperCase()}</button></div></header>
-      <main className="content">{loading && <div className="sync-indicator" role="status">Đang đồng bộ...</div>}<div className="welcome-line"><div><span className="eyebrow">✦ SMART FINANCE STUDIO</span><h1>{heading === 'Tổng quan' ? `Một ngày tốt lành, ${userName}!` : heading}</h1>{route === 'dashboard' && <p>Đây là tình hình tài chính của bạn trong {monthLabel(month).toLowerCase()}.</p>}</div></div>
-        {route === 'dashboard' && <Dashboard data={data} month={month} navigate={navigate} addTransaction={() => openDialog('transaction')}/>}
-        {route === 'transactions' && <Transactions data={data} month={month} add={() => openDialog('transaction')} onEdit={item => openDialog('transaction', item)} onDelete={item => requestDelete('transaction', item)}/>}
-        {route === 'budgets' && <Budgets data={data} month={month} add={() => openDialog('budget')} onEdit={item => openDialog('budget', item)} onDelete={item => requestDelete('budget', item)}/>}
-        {route === 'calendar' && <CalendarPage data={data} month={month} selectedDay={selectedDay} setSelectedDay={setSelectedDay} add={() => openDialog('transaction')} onEdit={item => openDialog('transaction', item)} onDelete={item => requestDelete('transaction', item)}/>}
-        {route === 'notifications' && <Notifications data={data} month={month} add={() => openDialog('reminder')} onEdit={item => openDialog('reminder', item)} onRead={id => execute(() => api.setNotificationRead(userId, id), 'Đã đánh dấu đã đọc.', false)} onReadAll={() => execute(() => api.setNotificationRead(userId), 'Đã đánh dấu tất cả đã đọc.', false)} onDelete={item => requestDelete('notification', item)}/>}
-        {route === 'automation' && <Automation data={data} onAdd={() => openDialog('recurring')} onEdit={item => openDialog('recurring', item)} onDelete={item => requestDelete('recurring', item)} onToggle={(id, active) => execute(() => api.toggleRecurring(userId, id, active), 'Đã cập nhật quy tắc.', false)} onPreferences={updatePreferences}/>}
-        {route === 'settings' && <Settings data={data} onProfile={profile => execute(() => api.saveProfile(userId, profile.name), 'Đã lưu thông tin cá nhân.', false)} onSignOut={signout}/>}
-      </main><footer className="app-footer"><span>© {new Date().getFullYear()} SmartExpense</span><span>Quản lý tài chính cá nhân</span></footer>
+  const name =
+      data?.profile.full_name ||
+      session.user.user_metadata?.full_name ||
+      session.user.email,
+    unread = data?.notifications.filter((n) => !n.is_read).length || 0;
+  const props = {
+    data,
+    revision,
+    open,
+    remove,
+    reload,
+    notify,
+    navigate,
+    session,
+    aiAvailable,
+  };
+  const pages = {
+      dashboard: Dashboard,
+      transactions: Transactions,
+      budgets: Budgets,
+      calendar: Calendar,
+      recurring: Recurring,
+      reports: Reports,
+      notifications: Notifications,
+      categories: Categories,
+      settings: Settings,
+    },
+    Page = pages[page];
+  return (
+    <div className="app">
+      <aside className={"sidebar " + (mobile ? "mobile-open" : "")}>
+        <div className="brand">
+          <span className="brand-mark">
+            <Wallet size={22} />
+          </span>
+          <span>SmartExpense</span>
+          <button
+            className="icon-btn mobile-close"
+            aria-label="Đóng menu"
+            onClick={() => setMobile(false)}
+          >
+            <X />
+          </button>
+        </div>
+        <nav>
+          {nav.map(([k, label, Icon]) => (
+            <button
+              key={k}
+              className={page === k ? "active" : ""}
+              onClick={() => navigate(k)}
+            >
+              <Icon size={20} />
+              <span>{label}</span>
+              {k === "notifications" && unread > 0 && (
+                <b className="nav-badge">{unread}</b>
+              )}
+            </button>
+          ))}
+        </nav>
+        <div className="sidebar-bottom">
+          <div className="account">
+            <div className="avatar">{name?.[0]?.toUpperCase()}</div>
+            <div>
+              <strong>{name}</strong>
+              <small>{session.user.email}</small>
+            </div>
+          </div>
+          <button className="logout" onClick={() => supabase.auth.signOut()}>
+            <LogOut size={18} /> Đăng xuất
+          </button>
+        </div>
+      </aside>
+      {mobile && (
+        <div className="mobile-overlay" onClick={() => setMobile(false)} />
+      )}
+      <main className="main">
+        <header className="topbar">
+          <div className="toolbar">
+            <button
+              className="icon-btn menu-toggle"
+              aria-label="Mở menu"
+              onClick={() => setMobile(true)}
+            >
+              <Menu />
+            </button>
+            <span className="breadcrumb">
+              {nav.find((n) => n[0] === page)?.[1]}
+            </span>
+          </div>
+          <div className="toolbar">
+            <button
+              className="icon-btn"
+              aria-label="Làm mới"
+              disabled={refreshing}
+              onClick={() => reload()}
+            >
+              <RefreshCw size={19} className={refreshing ? "spin" : ""} />
+            </button>
+            <button
+              className="icon-btn bell-button"
+              aria-label="Thông báo"
+              onClick={() => navigate("notifications")}
+            >
+              <Bell size={21} />
+              {unread > 0 && <i />}
+            </button>
+            <button
+              className="avatar tiny"
+              aria-label="Cài đặt tài khoản"
+              onClick={() => navigate("settings")}
+            >
+              {name?.[0]?.toUpperCase()}
+            </button>
+          </div>
+        </header>
+        <div className="content">
+          <ErrorBox text={error} />
+          {data ? (
+            <Page key={page} {...props} />
+          ) : !error ? (
+            <Loading />
+          ) : (
+            <Button onClick={() => reload()}>Thử lại</Button>
+          )}
+        </div>
+      </main>
+      {dialog && data && (
+        <Modal
+          title={(dialog.row?.id ? "Sửa " : "Thêm ") + titles[dialog.table]}
+          onClose={close}
+        >
+          <RowForm
+            key={dialog.table + (dialog.row?.id || "new")}
+            table={dialog.table}
+            row={dialog.row}
+            date={dialog.date}
+            data={data}
+            onSave={save}
+            onCancel={close}
+          />
+        </Modal>
+      )}
+      {deletion && (
+        <Modal title="Xác nhận xóa" onClose={() => !busy && setDeletion(null)}>
+          <p>
+            Xóa {titles[deletion.table]} “
+            {deletion.row.title || deletion.row.name || deletion.row.category}”?
+            Thao tác không thể hoàn tác.
+          </p>
+          <div className="form-actions">
+            <Button
+              variant="secondary"
+              disabled={busy}
+              onClick={() => setDeletion(null)}
+            >
+              Hủy
+            </Button>
+            <Button variant="danger" disabled={busy} onClick={del}>
+              {busy ? "Đang xóa…" : "Xóa"}
+            </Button>
+          </div>
+        </Modal>
+      )}
+      {toast && (
+        <div className={"toast " + toast.type} role="status">
+          {toast.type === "error" ? (
+            <AlertCircle size={20} />
+          ) : (
+            <CheckCircle2 size={20} />
+          )}
+          <span>{toast.text}</span>
+          <button
+            className="icon-btn"
+            aria-label="Đóng thông báo"
+            onClick={() => setToast(null)}
+          >
+            <X size={17} />
+          </button>
+        </div>
+      )}
     </div>
-    {dialog?.kind === 'transaction' && <TransactionForm month={month} item={dialog.item} onSave={saveTransaction} onClose={() => setDialog(null)}/>}
-    {dialog?.kind === 'budget' && <BudgetForm month={month} item={dialog.item} onSave={saveBudget} onClose={() => setDialog(null)}/>}
-    {dialog?.kind === 'recurring' && <RecurringForm item={dialog.item} onSave={saveRecurring} onClose={() => setDialog(null)}/>}
-    {dialog?.kind === 'reminder' && <ReminderForm item={dialog.item} onSave={saveReminder} onClose={() => setDialog(null)}/>}
-
-    {confirm && <Modal title={confirm.title} onClose={() => setConfirm(null)}><div className="confirm-body"><p>{confirm.text}</p><div className="modal-actions"><button className="btn btn-ghost" onClick={() => setConfirm(null)}>Hủy</button><button className="btn btn-danger" onClick={deleteConfirmed}>Xóa</button></div></div></Modal>}
-    {toast && <Toast item={toast} close={() => setToast(null)}/>}
-  </div>
+  );
 }
-
-function Toast({ item, close }) {
-  const Icon = item.kind === 'error' ? AlertCircle : item.kind === 'info' ? Info : CheckCircle2
-  return <div className={`toast toast-${item.kind}`} role="status"><Icon size={20}/><span>{item.message}</span><button onClick={close} aria-label="Đóng thông báo"><X size={17}/></button></div>
+export default function App() {
+  const [config, setConfig] = useState(null),
+    [session, setSession] = useState(undefined),
+    [error, setError] = useState("");
+  useEffect(() => {
+    let live = true,
+      sub;
+    init()
+      .then(async (c) => {
+        if (!live) return;
+        setConfig(c);
+        const { data } = await c.supabase.auth.getSession();
+        if (live) setSession(data.session);
+        sub = c.supabase.auth.onAuthStateChange((_, s) => live && setSession(s))
+          .data.subscription;
+      })
+      .catch((e) => live && setError(e.message));
+    return () => {
+      live = false;
+      sub?.unsubscribe();
+    };
+  }, []);
+  if (error)
+    return (
+      <div className="startup">
+        <span className="brand-mark">
+          <Wallet />
+        </span>
+        <h1>SmartExpense</h1>
+        <ErrorBox text={error} />
+        <Button onClick={() => location.reload()}>Thử lại</Button>
+      </div>
+    );
+  if (!config || session === undefined) return <Loading />;
+  return session ? (
+    <Workspace key={session.user.id} session={session} {...config} />
+  ) : (
+    <Auth supabase={config.supabase} />
+  );
 }
-
-export default App
