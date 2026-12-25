@@ -1,4 +1,5 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
+import { collectNewNotifications, createNotificationSound } from "./notification-live";
 import {
   Wallet,
   LayoutDashboard,
@@ -17,6 +18,8 @@ import {
   CheckCircle2,
   AlertCircle,
   RefreshCw,
+  Volume2,
+  VolumeX,
 } from "lucide-react";
 import { init, api, saveRow, removeRow } from "./api";
 import { Auth } from "./components/Auth";
@@ -58,7 +61,10 @@ function Workspace({ session, supabase, aiAvailable }) {
     [busy, setBusy] = useState(false),
     [toast, setToast] = useState(null),
     [mobile, setMobile] = useState(false),
-    [refreshing, setRefreshing] = useState(false);
+    [refreshing, setRefreshing] = useState(false),
+    [liveToast, setLiveToast] = useState(null),
+    [soundEnabled, setSoundEnabled] = useState(true);
+  const seenNotifications = useRef(null), sound = useRef(null), reloadSequence = useRef(0);
   const notify = useCallback(
     (text, type = "success") => setToast({ text, type }),
     [],
@@ -69,14 +75,16 @@ function Workspace({ session, supabase, aiAvailable }) {
     return () => clearTimeout(t);
   }, [toast]);
   const reload = useCallback(async (silent = false) => {
+    const sequence = ++reloadSequence.current;
     if (!silent) setRefreshing(true);
     try {
       const d = await api("/data");
+      if (sequence !== reloadSequence.current) return;
       setData(d);
       setError("");
       setRevision((r) => r + 1);
     } catch (e) {
-      setError(e.message);
+      if (sequence === reloadSequence.current) setError(e.message);
     } finally {
       if (!silent) setRefreshing(false);
     }
@@ -88,6 +96,53 @@ function Workspace({ session, supabase, aiAvailable }) {
     }, 30000);
     return () => clearInterval(id);
   }, [reload]);
+  useEffect(() => {
+    let timer;
+    const onChange = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => reload(true), 75);
+    };
+    const filter = { schema: "public", table: "notifications", filter: "user_id=eq." + session.user.id };
+    const channel = supabase.channel("notifications:" + session.user.id)
+      .on("postgres_changes", { ...filter, event: "INSERT" }, onChange)
+      .on("postgres_changes", { ...filter, event: "UPDATE" }, onChange)
+      .subscribe((status) => { if (status === "SUBSCRIBED") onChange(); });
+    return () => {
+      clearTimeout(timer);
+      supabase.removeChannel(channel).catch(() => {});
+    };
+  }, [supabase, session.user.id, reload]);
+  useEffect(() => {
+    const player = createNotificationSound();
+    sound.current = player;
+    const unlock = () => { void player.unlock(); };
+    window.addEventListener("pointerdown", unlock);
+    window.addEventListener("keydown", unlock);
+    return () => {
+      window.removeEventListener("pointerdown", unlock);
+      window.removeEventListener("keydown", unlock);
+      player.close();
+      sound.current = null;
+    };
+  }, []);
+  useEffect(() => {
+    if (!data) return;
+    if (!seenNotifications.current) {
+      seenNotifications.current = new Set(data.notifications.map((n) => n.id));
+      return;
+    }
+    const fresh = collectNewNotifications(seenNotifications.current, data.notifications);
+    if (!fresh.length) return;
+    setLiveToast(fresh.length === 1
+      ? fresh[0].title + ": " + fresh[0].message
+      : "Có " + fresh.length + " thông báo mới");
+    if (soundEnabled) sound.current?.play();
+  }, [data, soundEnabled]);
+  useEffect(() => {
+    if (!liveToast) return;
+    const timer = setTimeout(() => setLiveToast(null), 7000);
+    return () => clearTimeout(timer);
+  }, [liveToast]);
   useEffect(() => {
     const listener = () => {
       const k = location.hash.slice(1);
@@ -224,6 +279,14 @@ function Workspace({ session, supabase, aiAvailable }) {
               <RefreshCw size={19} className={refreshing ? "spin" : ""} />
             </button>
             <button
+              className="icon-btn"
+              aria-label={soundEnabled ? "Tắt âm báo" : "Bật âm báo"}
+              title={soundEnabled ? "Tắt âm báo" : "Bật âm báo"}
+              onClick={() => setSoundEnabled((v) => !v)}
+            >
+              {soundEnabled ? <Volume2 size={20} /> : <VolumeX size={20} />}
+            </button>
+            <button
               className="icon-btn bell-button"
               aria-label="Thông báo"
               onClick={() => navigate("notifications")}
@@ -287,6 +350,14 @@ function Workspace({ session, supabase, aiAvailable }) {
             </Button>
           </div>
         </Modal>
+      )}
+      {liveToast && (
+        <div className="toast notification-toast" role="status" aria-live="polite">
+          <Bell size={20} />
+          <span>{liveToast}</span>
+          <button className="icon-btn" aria-label="Xem thông báo mới" onClick={() => {setLiveToast(null); navigate("notifications");}}>Xem</button>
+          <button className="icon-btn" aria-label="Đóng thông báo mới" onClick={() => setLiveToast(null)}><X size={17} /></button>
+        </div>
       )}
       {toast && (
         <div className={"toast " + toast.type} role="status">
