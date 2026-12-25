@@ -1,288 +1,137 @@
-import React, { useState } from "react";
-import {
-  ArrowLeft,
-  ArrowRight,
-  ChartNoAxesCombined,
-  Eye,
-  EyeOff,
-  LockKeyhole,
-  Mail,
-  ShieldCheck,
-  TrendingUp,
-  WalletCards,
-} from "lucide-react";
-import { Field } from "./Ui";
-import { supabase } from "../lib/supabase";
-
-export default function Auth({ toast }) {
-  const [mode, setMode] = useState("login");
-  const [fullName, setFullName] = useState("");
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [confirm, setConfirm] = useState("");
-  const [visible, setVisible] = useState(false);
-  const [busy, setBusy] = useState(false);
-
+import { useState } from "react";
+import { Wallet, ArrowRight, Eye, EyeOff } from "lucide-react";
+import { Button, ErrorBox, Field } from "./UI";
+export function Auth({ supabase }) {
+  const [register, setRegister] = useState(false),
+    [name, setName] = useState(""),
+    [email, setEmail] = useState(""),
+    [password, setPassword] = useState(""),
+    [error, setError] = useState(""),
+    [busy, setBusy] = useState(false),
+    [show, setShow] = useState(false);
   async function submit(e) {
     e.preventDefault();
-    if (busy) return;
-    if (
-      mode === "register" &&
-      (password.length < 8 || password !== confirm || !fullName.trim())
-    ) {
-      toast(
-        "Kiểm tra họ tên và mật khẩu xác nhận (tối thiểu 8 ký tự).",
-        "error",
-      );
-      return;
-    }
     setBusy(true);
+    setError("");
     try {
-      if (mode === "register") {
-        const { data, error } = await supabase.auth.signUp({
-          email: email.trim(),
-          password,
-          options: {
-            data: {
-              full_name: fullName.trim(),
-            },
-          },
-        });
-
-        if (error) throw error;
-
-        if (data.session) {
-          toast("Đăng ký thành công.", "success");
-        } else {
-          toast("Đăng ký thành công. Vui lòng đăng nhập.", "success");
-          setMode("login");
-        }
-      } else {
-        const { error } = await supabase.auth.signInWithPassword({
-          email: email.trim(),
-          password,
-        });
-
-        if (error) throw error;
-
-        toast("Đăng nhập thành công.", "success");
-      }
-    } catch (err) {
-      toast(err.message || "Không thể xác thực tài khoản.", "error");
+      const result = register
+        ? await supabase.auth.signUp({
+            email: email.trim(),
+            password,
+            options: { data: { full_name: name.trim() } },
+          })
+        : await supabase.auth.signInWithPassword({
+            email: email.trim(),
+            password,
+          });
+      if (result.error) throw result.error;
+      if (register && !result.data.session)
+        throw new Error(
+          "Đăng ký chưa tạo phiên. Kiểm tra Confirm email trong Supabase Auth.",
+        );
+    } catch (e) {
+      setError(
+        e.message === "Invalid login credentials"
+          ? "Email hoặc mật khẩu không đúng."
+          : e.message,
+      );
     } finally {
       setBusy(false);
     }
   }
-
   return (
-    <div className="auth-layout">
-      <aside className="auth-showcase">
-        <div className="auth-brand">
-          <span className="auth-mark">
-            <ChartNoAxesCombined size={24} />
-          </span>
-          <span>
-            smart<span>expense</span>
-          </span>
+    <main className="auth">
+      <div className="auth-art">
+        <div className="brand light">
+          <span className="brand-mark">
+            <Wallet size={24} />
+          </span>{" "}
+          SmartExpense
         </div>
-        <div className="auth-story">
-          <span className="eyebrow light">QUẢN LÝ TÀI CHÍNH CÁ NHÂN</span>
-          <h1>
-            Chạm tới
-            <br />
-            <em>tự do tài chính.</em>
-          </h1>
-          <p>
-            Biến những con số thường ngày thành kế hoạch ý nghĩa. Mọi thứ bạn
-            cần để quản lý tiền bạc, ở cùng một nơi.
-          </p>
-          <div className="auth-feature">
-            <span>
-              <WalletCards size={20} />
-            </span>
-            <div>
-              <strong>Thu chi minh bạch</strong>
-              <small>Theo dõi mọi khoản tiền theo từng tháng</small>
+        <div className="auth-illustration">
+          <div className="art-circle circle-one" />
+          <div className="art-circle circle-two" />
+          <div className="art-card">
+            <Wallet size={36} />
+            <span>SmartExpense</span>
+            <div className="card-line" />
+            <div className="card-line short" />
+          </div>
+          <div className="art-coins">
+            <i />
+            <i />
+            <i />
+          </div>
+        </div>
+      </div>
+      <section className="auth-form">
+        <form className="form" onSubmit={submit}>
+          <div className="auth-mobile-logo brand">
+            <span className="brand-mark">
+              <Wallet />
+            </span>{" "}
+            SmartExpense
+          </div>
+          <h1>{register ? "Tạo tài khoản" : "Đăng nhập"}</h1>
+          {register && (
+            <Field label="Họ và tên">
+              <input
+                autoComplete="name"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                required
+                maxLength={100}
+              />
+            </Field>
+          )}
+          <Field label="Email">
+            <input
+              type="email"
+              autoComplete="email"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+            />
+          </Field>
+          <Field label="Mật khẩu">
+            <div className="password">
+              <input
+                type={show ? "text" : "password"}
+                autoComplete={register ? "new-password" : "current-password"}
+                minLength={6}
+                required
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+              <button
+                type="button"
+                className="icon-btn"
+                aria-label={show ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
+                onClick={() => setShow(!show)}
+              >
+                {show ? <EyeOff size={19} /> : <Eye size={19} />}
+              </button>
             </div>
-          </div>
-          <div className="auth-feature">
-            <span>
-              <TrendingUp size={20} />
-            </span>
-            <div>
-              <strong>Ngân sách chủ động</strong>
-              <small>Theo dõi chi tiêu so với hạn mức</small>
-            </div>
-          </div>
-          <div className="auth-feature">
-            <span>
-              <ShieldCheck size={20} />
-            </span>
-            <div>
-              <strong>Thông tin riêng tư</strong>
-              <small>Tài khoản được bảo vệ bằng Supabase Auth</small>
-            </div>
-          </div>
-        </div>
-        <div className="auth-finance-art" aria-hidden="true">
-          <div className="auth-art-grid">
-            <span style={{ height: "34%" }} />
-            <span style={{ height: "58%" }} />
-            <span style={{ height: "45%" }} />
-            <span style={{ height: "78%" }} />
-            <span style={{ height: "62%" }} />
-            <span style={{ height: "93%" }} />
-            <span style={{ height: "73%" }} />
-          </div>
-          <div className="auth-art-spark">✦</div>
-          <div className="auth-art-label">
-            GROW WITH CONFIDENCE <strong>↗</strong>
-          </div>
-        </div>
-        <div className="auth-footer">
-          SMARTEXPENSE <span>·</span> PERSONAL FINANCE
-        </div>
-        <div className="decor-circle one" />
-        <div className="decor-circle two" />
-      </aside>
-      <main className="auth-main">
-        <div className="auth-form-wrap">
-          {mode !== "login" && (
+          </Field>
+          <ErrorBox text={error} />
+          <Button disabled={busy}>
+            {busy ? "Đang xử lý…" : register ? "Đăng ký" : "Đăng nhập"}{" "}
+            <ArrowRight size={18} />
+          </Button>
+          <div className="auth-switch">
+            {register ? "Đã có tài khoản?" : "Chưa có tài khoản?"}{" "}
             <button
-              className="back-link"
               type="button"
               onClick={() => {
-                setMode("login");
-                setPassword("");
-                setConfirm("");
+                setRegister(!register);
+                setError("");
               }}
             >
-              <ArrowLeft size={16} /> Trở về đăng nhập
+              {register ? "Đăng nhập" : "Đăng ký"}
             </button>
-          )}
-          {mode === "verify" ? (
-            <>
-              <span className="auth-kicker">XÁC NHẬN TÀI KHOẢN</span>
-              <h2>Kiểm tra email</h2>
-              <p className="auth-caption">
-                Nếu đăng ký thành công, Supabase sẽ gửi liên kết xác nhận đến{" "}
-                <strong>{email}</strong>. Mở email và nhấn liên kết, sau đó đăng
-                nhập.
-              </p>
-              <button
-                className="btn btn-primary btn-full"
-                type="button"
-                onClick={() => setMode("login")}
-              >
-                Đến đăng nhập <ArrowRight size={17} />
-              </button>
-            </>
-          ) : (
-            <>
-              <span className="auth-kicker">
-                {mode === "login" ? "CHÀO MỪNG TRỞ LẠI" : "BẮT ĐẦU NGAY"}
-              </span>
-              <h2>{mode === "login" ? "Đăng nhập" : "Tạo tài khoản"}</h2>
-              <p className="auth-caption">
-                {mode === "login"
-                  ? "Quản lý tài chính của bạn một cách dễ dàng."
-                  : "Thiết lập không gian quản lý tài chính của riêng bạn."}
-              </p>
-              <form className="auth-form" onSubmit={submit}>
-                {mode === "register" && (
-                  <Field label="Họ và tên">
-                    <input
-                      autoComplete="name"
-                      required
-                      maxLength="60"
-                      value={fullName}
-                      onChange={(e) => setFullName(e.target.value)}
-                      placeholder="Họ và tên"
-                    />
-                  </Field>
-                )}
-                <Field label="Email">
-                  <div className="input-icon">
-                    <Mail size={18} />
-                    <input
-                      type="email"
-                      autoComplete="email"
-                      required
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      placeholder="ten@gmail.com"
-                    />
-                  </div>
-                </Field>
-                <Field label="Mật khẩu">
-                  <div className="input-icon">
-                    <LockKeyhole size={18} />
-                    <input
-                      type={visible ? "text" : "password"}
-                      autoComplete={
-                        mode === "register"
-                          ? "new-password"
-                          : "current-password"
-                      }
-                      required
-                      minLength={mode === "register" ? 8 : 1}
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      placeholder="Nhập mật khẩu"
-                    />
-                    <button
-                      className="reveal-password"
-                      type="button"
-                      onClick={() => setVisible(!visible)}
-                      aria-label={visible ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
-                    >
-                      {visible ? <EyeOff size={18} /> : <Eye size={18} />}
-                    </button>
-                  </div>
-                </Field>
-                {mode === "register" && (
-                  <Field label="Nhập lại mật khẩu">
-                    <input
-                      type="password"
-                      autoComplete="new-password"
-                      required
-                      value={confirm}
-                      onChange={(e) => setConfirm(e.target.value)}
-                      placeholder="Xác nhận mật khẩu"
-                    />
-                  </Field>
-                )}
-                <button
-                  className="btn btn-primary btn-full"
-                  type="submit"
-                  disabled={busy}
-                >
-                  {busy
-                    ? "Đang xử lý..."
-                    : mode === "login"
-                      ? "Đăng nhập"
-                      : "Tạo tài khoản"}{" "}
-                  <ArrowRight size={17} />
-                </button>
-              </form>
-              <p className="auth-bottom">
-                {mode === "login" ? "Chưa có tài khoản?" : "Đã có tài khoản?"}{" "}
-                <button
-                  type="button"
-                  className="text-button"
-                  onClick={() => {
-                    setMode(mode === "login" ? "register" : "login");
-                    setPassword("");
-                    setConfirm("");
-                  }}
-                >
-                  {mode === "login" ? "Đăng ký ngay" : "Đăng nhập"}
-                </button>
-              </p>
-            </>
-          )}
-        </div>
-      </main>
-    </div>
+          </div>
+        </form>
+      </section>
+    </main>
   );
 }
